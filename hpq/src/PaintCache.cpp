@@ -8,17 +8,17 @@ namespace hpq {
 namespace {
 
 constexpr std::size_t BytesPerMegabyte = 1024 * 1024;
-// A generation of paths holds at most this many bytes: the paths of a large window take
-// one or two megabytes.
-constexpr std::size_t MaxPathBytesPerGeneration = 4 * BytesPerMegabyte;
-// A generation of pieces holds at most this many bytes: those of a window of 1400 x 1000 at a
-// device pixel ratio of 2 take about ten megabytes.
-constexpr std::size_t MaxPieceBytesPerGeneration = 16 * BytesPerMegabyte;
-// A generation of washes holds at most this many bytes. A wash takes four bytes for each
-// pixel of the device that it covers.
-constexpr std::size_t MaxWashBytesPerGeneration = 16 * BytesPerMegabyte;
-// A wash that would take more than this part of a generation is not kept.
-constexpr std::size_t LargestWashPart = 4;
+// A generation ends, at the end of a drawing, once it has kept more than this many bytes of
+// new paths, of new pieces or of new washes. The cache holds what the drawings keep using,
+// whatever it takes, and at most two generations of what is no longer drawn: the smaller
+// these are, the sooner a window that was resized gives its memory back, and the sooner what
+// is out of sight for a while (a tab, the rows of a list that scrolled) is made again.
+constexpr std::size_t MaxNewPathBytesPerGeneration = 1 * BytesPerMegabyte;
+constexpr std::size_t MaxNewPieceBytesPerGeneration = 4 * BytesPerMegabyte;
+constexpr std::size_t MaxNewWashBytesPerGeneration = 4 * BytesPerMegabyte;
+// A wash larger than this is not kept: it takes four bytes for each pixel of the device that
+// it covers, and only the part of it that a repaint shows is worth making.
+constexpr std::size_t LargestKeptWashBytes = 4 * BytesPerMegabyte;
 
 // What a path takes: its elements, and about this much more for the path itself.
 constexpr std::size_t BytesPerPath = 96;
@@ -43,13 +43,18 @@ std::size_t byte_count_of_path(const QPainterPath &path) {
 
 }  // namespace
 
-PaintCache::PaintCache()
-    : m_paths(MaxPathBytesPerGeneration), m_pieces(MaxPieceBytesPerGeneration), m_washes(MaxWashBytesPerGeneration) {}
+PaintCache::PaintCache() = default;
 
-std::size_t PaintCache::largest_kept_wash() { return MaxWashBytesPerGeneration / LargestWashPart; }
+std::size_t PaintCache::largest_kept_wash() { return LargestKeptWashBytes; }
 
 std::size_t PaintCache::byte_count() const {
     return m_paths.byte_count() + m_pieces.byte_count() + m_washes.byte_count();
+}
+
+void PaintCache::end_drawing() {
+    m_paths.end_drawing(MaxNewPathBytesPerGeneration);
+    m_pieces.end_drawing(MaxNewPieceBytesPerGeneration);
+    m_washes.end_drawing(MaxNewWashBytesPerGeneration);
 }
 
 void PaintCache::clear() {

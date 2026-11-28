@@ -10,6 +10,8 @@
 #include <QImage>
 #include <QPainter>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -24,6 +26,10 @@ const QColor BandColor(0x9c, 0xcb, 0xe4);
 const QRect Part(60, 30, 90, 80);
 // The side, in pixels, of a square whose wash is too large to be kept.
 constexpr int LargeSide = 1100;
+// Frames in a drawing, and drawings of frames of another width, that make far more than the
+// cache keeps of what is no longer drawn.
+constexpr int FrameCount = 8;
+constexpr int ResizeCount = 200;
 
 struct NamedTheme {
     std::string name;
@@ -140,6 +146,45 @@ TEST(HandPaintCacheTest, WithoutACacheEveryDrawingMakesItsShapes) {
 
     EXPECT_NE(first, second);
     EXPECT_EQ(second, drawn_scene(other_hand, nullptr, 1.0));
+}
+
+// The end of a painter ends a drawing, which is when the cache forgets: a window that is
+// resized draws new shapes at every repaint, and the cache does not keep them all.
+TEST(HandPaintCacheTest, ShapesThatAreNoLongerDrawnAreForgotten) {
+    const hpq::Theme theme = hpq::sketch_theme();
+    hpq::PaintCache cache;
+    // A column of frames `width` wide, and one frame that every drawing draws.
+    const auto draw_frames = [&](double width) {
+        QImage image = paper(SceneSize, 1.0);
+        QPainter target(&image);
+        hpq::HandPaintDevice device(target, theme, cache);
+        QPainter painter(&device);
+        painter.setPen(QPen(LineColor, 2.0));
+        painter.setBrush(FillColor);
+        for (int row = 0; row < FrameCount; ++row) {
+            painter.drawRect(QRectF(10, 8 * row, width, 6));
+        }
+        painter.drawEllipse(QRectF(150, 100, 60, 40));
+    };
+
+    draw_frames(100.0);
+    const std::size_t made_by_one_drawing = cache.made_count();
+    const std::size_t kept_for_one_drawing = cache.byte_count();
+    std::size_t most_kept = 0;
+    for (int step = 1; step <= ResizeCount; ++step) {
+        draw_frames(100.0 + 0.25 * step);
+        most_kept = std::max(most_kept, cache.byte_count());
+    }
+    // The frames change at each drawing, the ellipse is made once.
+    EXPECT_LT(cache.made_count(), (ResizeCount + 1) * made_by_one_drawing);
+    EXPECT_GT(cache.made_count(), ResizeCount * made_by_one_drawing / 2);
+    // Far less is kept than all the drawings made.
+    EXPECT_LT(most_kept, ResizeCount * kept_for_one_drawing / 4);
+
+    // The first frames were forgotten: they are made again.
+    const std::size_t made_before = cache.made_count();
+    draw_frames(100.0);
+    EXPECT_GT(cache.made_count(), made_before);
 }
 
 // A wide line is kept as an area for one device and as a stroke for another, and a wash has
