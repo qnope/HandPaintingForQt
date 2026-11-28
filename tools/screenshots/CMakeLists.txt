@@ -3,10 +3,8 @@
 qt_add_executable(HpqThemeScreenshots ThemeScreenshots.cpp
   ${PROJECT_SOURCE_DIR}/Examples/Integration/GalleryWindow.cpp
   ${PROJECT_SOURCE_DIR}/Examples/Integration/GalleryWindow.h)
-# moc, for GalleryWindow.
-set_target_properties(HpqThemeScreenshots PROPERTIES AUTOMOC ON)
 target_include_directories(HpqThemeScreenshots PRIVATE ${PROJECT_SOURCE_DIR}/Examples/Integration)
-target_link_libraries(HpqThemeScreenshots PRIVATE Qt6::Widgets hpq::hpq hpq_warnings)
+target_link_libraries(HpqThemeScreenshots PRIVATE Qt6::Widgets hpq::hpq hpq::warnings)
 
 if(HPQ_BUILD_TESTS)
   # Renders the images in the build directory: the CI keeps those of Linux as an artifact.

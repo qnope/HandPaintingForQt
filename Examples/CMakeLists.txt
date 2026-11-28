@@ -1,4 +1,4 @@
-# The example without its main(): the application and its tests link it.
+# The example without its main(): the application and its tests link it, as hpq::example.
 add_library(HandPaintingExampleLib STATIC
   src/AppFont.cpp
   src/AppFont.h
@@ -14,17 +14,17 @@ add_library(HandPaintingExampleLib STATIC
   src/TreeModelFactory.cpp
   src/TreeModelFactory.h
   ui/MainWindow.ui)
+add_library(hpq::example ALIAS HandPaintingExampleLib)
 set_target_properties(HandPaintingExampleLib PROPERTIES
-  AUTOMOC ON
   AUTOUIC ON
   AUTOUIC_SEARCH_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/ui)
-target_link_libraries(HandPaintingExampleLib PUBLIC Qt6::Widgets hpq::hpq PRIVATE hpq_warnings)
+target_link_libraries(HandPaintingExampleLib PUBLIC Qt6::Widgets hpq::hpq PRIVATE hpq::warnings)
 target_include_directories(HandPaintingExampleLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 # qt_add_executable also finalizes the target for Qt for WebAssembly (JavaScript entry point,
 # qtloader.js).
 qt_add_executable(HandPaintingExample src/Main.cpp)
-target_link_libraries(HandPaintingExample PRIVATE HandPaintingExampleLib hpq_warnings)
+target_link_libraries(HandPaintingExample PRIVATE hpq::example hpq::warnings)
 
 if(HPQ_BUILD_TESTS)
   add_subdirectory(tests)

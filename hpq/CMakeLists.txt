@@ -94,7 +94,6 @@ else()
 endif()
 # INSTALL_RPATH_USE_LINK_PATH: the installed library finds Qt where it was linked with it.
 set_target_properties(hpq PROPERTIES
-  AUTOMOC ON
   VERSION ${PROJECT_VERSION}
   SOVERSION ${hpq_soversion}
   INSTALL_RPATH_USE_LINK_PATH ON)
@@ -110,9 +109,9 @@ target_include_directories(hpq PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(hpq PUBLIC Qt6::Widgets)
-# BUILD_INTERFACE: hpq_warnings is not installed, and the exported target of a static hpq would
+# BUILD_INTERFACE: hpq::warnings is not installed, and the exported target of a static hpq would
 # name it.
-target_link_libraries(hpq PRIVATE $<BUILD_INTERFACE:hpq_warnings>)
+target_link_libraries(hpq PRIVATE $<BUILD_INTERFACE:hpq::warnings>)
 # C++ standard: PUBLIC, the headers of hpq need C++17.
 target_compile_features(hpq PUBLIC cxx_std_17)
 

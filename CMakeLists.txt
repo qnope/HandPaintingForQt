@@ -42,9 +42,13 @@ if(HPQ_BUILD_TESTS)
             -P ${PROJECT_SOURCE_DIR}/cmake/CheckVersions.cmake)
 endif()
 
-# The warnings of the project: each of its targets links hpq_warnings, PRIVATE. An application
+# moc, for the classes with Q_OBJECT, in every target of the project.
+set(CMAKE_AUTOMOC ON)
+
+# The warnings of the project: each of its targets links hpq::warnings, PRIVATE. An application
 # that links hpq keeps its own warning flags.
 add_library(hpq_warnings INTERFACE)
+add_library(hpq::warnings ALIAS hpq_warnings)
 target_compile_options(hpq_warnings INTERFACE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall;-Wextra>)
 
 # Windows has no RPATH: an executable loads hpq.dll from its own directory (or from PATH).
@@ -52,7 +56,7 @@ target_compile_options(hpq_warnings INTERFACE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-
 # The other platforms keep their build directories: the executables find hpq by RPATH.
 # In a subproject, hpq.dll goes where the application puts its executables
 # (CMAKE_RUNTIME_OUTPUT_DIRECTORY), or next to the CMakeLists.txt of hpq.
-# An output directory is a property of each target, which a target such as hpq_warnings cannot
+# An output directory is a property of each target, which a target such as hpq::warnings cannot
 # give to those that link it: this variable sets it for all the targets of the project.
 if(WIN32 AND HPQ_IS_TOP_LEVEL)
   set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
