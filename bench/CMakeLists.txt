@@ -1,3 +1,3 @@
 # Repaint benchmark of the example window: see bench/README.md.
-hpq_add_executable(HpqRepaintBench RepaintBench.cpp)
-target_link_libraries(HpqRepaintBench PRIVATE HandPaintingExampleLib)
+qt_add_executable(HpqRepaintBench RepaintBench.cpp)
+target_link_libraries(HpqRepaintBench PRIVATE hpq::example hpq::warnings)

@@ -1,4 +1,4 @@
-hpq_add_executable(HandPaintingExampleTests
+qt_add_executable(HandPaintingExampleTests
   HpqTest.cpp
   ItemEditorInputPanelTest.cpp
   MainWindowTest.cpp
@@ -6,7 +6,7 @@ hpq_add_executable(HandPaintingExampleTests
   TableModelFactoryTest.cpp
   TestMain.cpp
   TreeModelFactoryTest.cpp)
-target_link_libraries(HandPaintingExampleTests PRIVATE HandPaintingExampleLib GTest::gtest)
+target_link_libraries(HandPaintingExampleTests PRIVATE hpq::example GTest::gtest hpq::warnings)
 add_test(NAME HandPaintingExampleTests COMMAND HandPaintingExampleTests)
 
 # Runs the application offscreen, quitting right after the event loop starts.

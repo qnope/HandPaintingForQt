@@ -36,34 +36,31 @@ option(HPQ_INSTALL "Generate the install rules of hpq" ON)
 if(HPQ_BUILD_TESTS)
   find_package(GTest CONFIG REQUIRED)
   enable_testing()
+  # The version of the project, of vcpkg.json and of the last release of CHANGELOG.md agree.
+  add_test(NAME HpqVersionsAgree
+    COMMAND ${CMAKE_COMMAND} -DVERSION=${PROJECT_VERSION} -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
+            -P ${PROJECT_SOURCE_DIR}/cmake/CheckVersions.cmake)
 endif()
+
+# moc, for the classes with Q_OBJECT, in every target of the project.
+set(CMAKE_AUTOMOC ON)
+
+# The warnings of the project: each of its targets links hpq::warnings, PRIVATE. An application
+# that links hpq keeps its own warning flags.
+add_library(hpq_warnings INTERFACE)
+add_library(hpq::warnings ALIAS hpq_warnings)
+target_compile_options(hpq_warnings INTERFACE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall;-Wextra>)
 
 # Windows has no RPATH: an executable loads hpq.dll from its own directory (or from PATH).
 # So hpq.dll and the executables of the project are all built in one directory there.
 # The other platforms keep their build directories: the executables find hpq by RPATH.
 # In a subproject, hpq.dll goes where the application puts its executables
 # (CMAKE_RUNTIME_OUTPUT_DIRECTORY), or next to the CMakeLists.txt of hpq.
-function(hpq_set_runtime_directory target)
-  if(WIN32 AND HPQ_IS_TOP_LEVEL)
-    set_target_properties(${target} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
-  endif()
-endfunction()
-
-# The warnings of the project, for its own targets only: an application that links hpq keeps
-# its own warning flags.
-function(hpq_set_warnings target)
-  target_compile_options(${target} PRIVATE $<IF:$<CXX_COMPILER_ID:MSVC>,/W4,-Wall;-Wextra>)
-endfunction()
-
-# An executable of the project, made of the sources that follow its name: built where it finds
-# hpq.dll, with the warnings of the project and moc. qt_add_executable also finalizes the target
-# for Qt for WebAssembly (JavaScript entry point, qtloader.js).
-function(hpq_add_executable target)
-  qt_add_executable(${target} ${ARGN})
-  set_target_properties(${target} PROPERTIES AUTOMOC ON)
-  hpq_set_runtime_directory(${target})
-  hpq_set_warnings(${target})
-endfunction()
+# An output directory is a property of each target, which a target such as hpq::warnings cannot
+# give to those that link it: this variable sets it for all the targets of the project.
+if(WIN32 AND HPQ_IS_TOP_LEVEL)
+  set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_BINARY_DIR}/bin)
+endif()
 
 add_subdirectory(hpq)
 if(HPQ_BUILD_EXAMPLES)
@@ -84,11 +81,4 @@ if(HPQ_BUILD_BENCH)
     message(FATAL_ERROR "HPQ_BUILD_BENCH measures the example window: it needs HPQ_BUILD_EXAMPLES")
   endif()
   add_subdirectory(bench)
-endif()
-
-if(HPQ_BUILD_TESTS)
-  # The version of the project, of vcpkg.json and of the last release of CHANGELOG.md agree.
-  add_test(NAME HpqVersionsAgree
-    COMMAND ${CMAKE_COMMAND} -DVERSION=${PROJECT_VERSION} -DSOURCE_DIR=${PROJECT_SOURCE_DIR}
-            -P ${PROJECT_SOURCE_DIR}/cmake/CheckVersions.cmake)
 endif()

@@ -83,16 +83,17 @@ target_sources(hpq PRIVATE
 configure_file(include/hpq/Version.h.in ${CMAKE_CURRENT_BINARY_DIR}/include/hpq/Version.h @ONLY)
 target_sources(hpq PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/include/hpq/Version.h)
 
-# libhpq.so.0.2.0, with the soname libhpq.so.0.2: before 1.0, a minor version may break the ABI.
+# Before 1.0, a minor version may break the API and the ABI: libhpq.so.0.2.0 has the soname
+# libhpq.so.0.2, and find_package(HandPaintingForQt 0.2) accepts 0.2.x, not 0.3.
 if(PROJECT_VERSION_MAJOR EQUAL 0)
   set(hpq_soversion ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR})
+  set(hpq_compatibility SameMinorVersion)
 else()
   set(hpq_soversion ${PROJECT_VERSION_MAJOR})
+  set(hpq_compatibility SameMajorVersion)
 endif()
 # INSTALL_RPATH_USE_LINK_PATH: the installed library finds Qt where it was linked with it.
 set_target_properties(hpq PROPERTIES
-  AUTOMOC ON
-  EXPORT_NAME hpq
   VERSION ${PROJECT_VERSION}
   SOVERSION ${hpq_soversion}
   INSTALL_RPATH_USE_LINK_PATH ON)
@@ -101,8 +102,6 @@ set_target_properties(hpq PROPERTIES
 if(MSVC)
   set_target_properties(hpq PROPERTIES DEBUG_POSTFIX d)
 endif()
-hpq_set_runtime_directory(hpq)
-hpq_set_warnings(hpq)
 
 include(GNUInstallDirs)
 target_include_directories(hpq PUBLIC
@@ -110,6 +109,9 @@ target_include_directories(hpq PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
 target_link_libraries(hpq PUBLIC Qt6::Widgets)
+# BUILD_INTERFACE: hpq::warnings is not installed, and the exported target of a static hpq would
+# name it.
+target_link_libraries(hpq PRIVATE $<BUILD_INTERFACE:hpq::warnings>)
 # C++ standard: PUBLIC, the headers of hpq need C++17.
 target_compile_features(hpq PUBLIC cxx_std_17)
 
@@ -155,13 +157,6 @@ if(HPQ_INSTALL)
   configure_package_config_file(${PROJECT_SOURCE_DIR}/cmake/HandPaintingForQtConfig.cmake.in
     ${CMAKE_CURRENT_BINARY_DIR}/HandPaintingForQtConfig.cmake
     INSTALL_DESTINATION ${hpq_config_dir})
-  # Before 1.0, only the same minor version is compatible: find_package(HandPaintingForQt 0.2)
-  # accepts 0.2.x, not 0.3.
-  if(PROJECT_VERSION_MAJOR EQUAL 0)
-    set(hpq_compatibility SameMinorVersion)
-  else()
-    set(hpq_compatibility SameMajorVersion)
-  endif()
   write_basic_package_version_file(${CMAKE_CURRENT_BINARY_DIR}/HandPaintingForQtConfigVersion.cmake
     COMPATIBILITY ${hpq_compatibility})
   install(FILES
