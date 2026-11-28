@@ -14,6 +14,7 @@
 #include <QPointF>
 #include <QTransform>
 
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -41,6 +42,7 @@ public:
     HandPaintEngine(QPainter &target, const Theme &theme, PaintCache *cache);
 
     bool begin(QPaintDevice *device) override;
+    // Tells the cache that the drawing is over.
     bool end() override;
     void updateState(const QPaintEngineState &new_state) override;
     void drawPath(const QPainterPath &path) override;
@@ -63,8 +65,6 @@ public:
 
 private:
     enum class ShapeKind { Open, Closed, Rectangle };
-    // The seed of the shape being drawn, made when it is first asked for.
-    class ShapeSeed;
 
     // Draws on the target, as the device painter would draw it on the device, what `draw` draws
     // there: an image that covers `logical_bounds`, in the logical coordinates of the device
@@ -81,8 +81,8 @@ private:
     void draw_shape(const QPainterPath &shape, ShapeKind kind);
     // Fills `shape` on the target with the brush, as the fill style of the theme says.
     // Here and below, a shape, an area or a stroke is in the coordinates of the content: in
-    // device pixels, counted from m_origin.
-    void fill_shape(const QPainterPath &shape, ShapeKind kind, const RoughOptions &options, ShapeSeed &shape_seed);
+    // device pixels, counted from m_origin. `shape_seed` is the seed of the shape.
+    void fill_shape(const QPainterPath &shape, ShapeKind kind, const RoughOptions &options, std::uint32_t shape_seed);
     // The paths of `kind` that `tool` draws for `shape`: the ones `make` returns, or the ones
     // it returned for the same shape and the same tool when the engine has a cache.
     template <typename Make>

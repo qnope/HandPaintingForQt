@@ -3,8 +3,9 @@
 //   QT_QPA_PLATFORM=offscreen QT_SCALE_FACTOR=2 HpqRepaintBench --theme sketch --scenario full
 //
 // Prints one CSV line: theme,scale,scenario,repetitions, then the median, the 10th and 90th
-// percentiles and the minimum of the repaint time, in milliseconds, and how many times the
-// theme had something made during one repaint (see hpq::PaintCache::made_count).
+// percentiles and the minimum of the repaint time, in milliseconds, how many times the
+// theme had something made during one repaint (see hpq::PaintCache::made_count), and how many
+// bytes its cache holds after the repaints (see hpq::PaintCache::byte_count).
 
 #include "AppFont.h"
 #include "MainWindow.h"
@@ -44,6 +45,13 @@ constexpr int ScrollStep = 7;
 std::size_t made_count_of(const QWidget &window) {
     const auto *effect = qobject_cast<const hpq::HandPaintEffect *>(window.graphicsEffect());
     return effect != nullptr ? effect->cache().made_count() : 0;
+}
+
+// About how many bytes the theme of `window` keeps from its repaints. None for a window
+// without a theme.
+std::size_t cache_byte_count_of(const QWidget &window) {
+    const auto *effect = qobject_cast<const hpq::HandPaintEffect *>(window.graphicsEffect());
+    return effect != nullptr ? effect->cache().byte_count() : 0;
 }
 
 // The theme called `name`, with a solid fill; with hachures when `name` ends with -hachure.
@@ -241,7 +249,8 @@ int main(int argc, char *argv[]) {
         << QString::number(percentile(durations, 0.5), 'f', 2) << ','
         << QString::number(percentile(durations, 0.1), 'f', 2) << ','
         << QString::number(percentile(durations, 0.9), 'f', 2) << ','
-        << QString::number(durations.front(), 'f', 2) << ',' << made << '\n';
+        << QString::number(durations.front(), 'f', 2) << ',' << made << ',' << cache_byte_count_of(window)
+        << '\n';
 
     if (parser.isSet("backing-store")) {
         // The backing store of the offscreen platform is an image. After the repaints of a part

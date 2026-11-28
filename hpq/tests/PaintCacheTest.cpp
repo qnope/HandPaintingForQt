@@ -17,10 +17,15 @@ constexpr double Width = 2.0;
 constexpr std::uint64_t Pigment = 0x1234;
 constexpr int WashKind = 0;
 constexpr double PixelRatio = 2.0;
-// The cache holds two generations of at most 4 megabytes of paths and 16 megabytes of washes.
-constexpr std::size_t MostPathBytes = 2 * 4 * 1024 * 1024;
-constexpr std::size_t MostWashBytes = 2 * 16 * 1024 * 1024;
-// Enough shapes, of about ten kilobytes of paths each, to fill the cache several times.
+constexpr std::size_t BytesPerMegabyte = 1024 * 1024;
+// Of what is no longer drawn, the cache holds two generations: each ends, at the end of a
+// drawing, once it has kept more than 1 megabyte of new paths or 4 megabytes of new washes.
+// The drawing that ends a generation may have kept a little more: here, less than a megabyte.
+constexpr std::size_t MostUnusedPathBytes = 2 * (1 + 1) * BytesPerMegabyte;
+constexpr std::size_t MostUnusedWashBytes = 2 * (4 + 1) * BytesPerMegabyte;
+// A generation ends within a drawing once it has kept this many bytes of new values.
+constexpr std::size_t MostNewBytesInADrawing = 256 * BytesPerMegabyte;
+// Enough shapes, of about ten kilobytes of paths each, to fill many generations.
 constexpr int ManyShapes = 4000;
 constexpr int PointsOfLongPath = 400;
 
@@ -232,17 +237,19 @@ TEST(PaintCacheTest, ItCountsWhatItHadMade) {
     EXPECT_EQ(cache.made_count(), 4u);
 }
 
+// Each shape is a drawing of its own, never drawn again.
 TEST(PaintCacheTest, ItStaysSmallWhenShapesNeverComeBack) {
     PaintCache cache;
     PathMaker maker({long_path()});
 
     for (int index = 0; index < ManyShapes; ++index) {
         maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(index));
-        EXPECT_LE(cache.byte_count(), MostPathBytes);
+        cache.end_drawing();
+        EXPECT_LE(cache.byte_count(), MostUnusedPathBytes);
     }
 
     // The first shapes were forgotten, the last ones are kept.
-    EXPECT_GT(static_cast<std::size_t>(ManyShapes) * PointsOfLongPath * 3 * sizeof(double), MostPathBytes);
+    EXPECT_GT(static_cast<std::size_t>(ManyShapes) * PointsOfLongPath * 3 * sizeof(double), MostUnusedPathBytes);
     maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(ManyShapes - 1));
     EXPECT_EQ(maker.call_count(), ManyShapes);
     maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(0));
@@ -259,11 +266,58 @@ TEST(PaintCacheTest, AShapeDrawnAgainAndAgainIsNeverForgotten) {
     for (int index = 0; index < ManyShapes; ++index) {
         kept_maker.get(cache, PaintCache::PathKind::Outline, kept_shape);
         other_maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(index));
+        cache.end_drawing();
     }
 
     EXPECT_EQ(kept_maker.call_count(), 1);
     EXPECT_EQ(other_maker.call_count(), ManyShapes);
-    EXPECT_LE(cache.byte_count(), MostPathBytes);
+    EXPECT_LE(cache.byte_count(), MostUnusedPathBytes);
+}
+
+// A window that fills a large screen draws, at every repaint, more than a generation holds of
+// new paths: nothing of it is forgotten, neither while it is drawn nor between two repaints.
+TEST(PaintCacheTest, ADrawingFindsAllThatTheOneBeforeUsedHoweverMuch) {
+    PaintCache cache;
+    PathMaker maker({long_path()});
+    const auto draw_all = [&] {
+        for (int index = 0; index < ManyShapes; ++index) {
+            maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(index));
+        }
+        // The first shape again, as two widgets of the same size draw the same shape.
+        maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(0));
+        cache.end_drawing();
+    };
+
+    draw_all();
+    ASSERT_EQ(maker.call_count(), ManyShapes);
+    EXPECT_GT(cache.byte_count(), 4 * MostUnusedPathBytes);
+
+    for (int repaint = 0; repaint < 5; ++repaint) {
+        draw_all();
+    }
+    EXPECT_EQ(maker.call_count(), ManyShapes);
+}
+
+// A window made smaller, or that shows something else: what the large drawing kept goes once
+// enough else was drawn.
+TEST(PaintCacheTest, ItGivesBackWhatALargeDrawingKeptOnceItIsNoLongerDrawn) {
+    PaintCache cache;
+    PathMaker maker({long_path()});
+    for (int index = 0; index < ManyShapes; ++index) {
+        maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(index));
+    }
+    cache.end_drawing();
+    ASSERT_GT(cache.byte_count(), 4 * MostUnusedPathBytes);
+
+    // Small drawings of other shapes, new at each drawing.
+    for (int index = 0; index < ManyShapes; ++index) {
+        maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(index, 100.0));
+        cache.end_drawing();
+    }
+
+    EXPECT_LE(cache.byte_count(), MostUnusedPathBytes);
+    maker.get(cache, PaintCache::PathKind::Outline, rectangle_at(0));
+    EXPECT_EQ(maker.call_count(), 2 * ManyShapes + 1);
 }
 
 TEST(PaintCacheTest, WashesStayUnderTheirOwnLimit) {
@@ -275,7 +329,36 @@ TEST(PaintCacheTest, WashesStayUnderTheirOwnLimit) {
 
     for (int index = 0; index < 100; ++index) {
         cache.wash(rectangle_at(index), Pigment, WashKind, PixelRatio, [&image] { return image; });
-        EXPECT_LE(cache.byte_count(), MostWashBytes);
+        cache.end_drawing();
+        EXPECT_LE(cache.byte_count(), MostUnusedWashBytes);
     }
-    EXPECT_GT(cache.byte_count(), MostWashBytes / 2);
+    EXPECT_GT(cache.byte_count(), MostUnusedWashBytes / 4);
+}
+
+// A drawing that never ends, or that keeps far more than any window draws, does not grow the
+// cache without end.
+TEST(PaintCacheTest, ADrawingThatNeverEndsStaysBounded) {
+    PaintCache cache;
+    // A megabyte, which every wash below shares.
+    QImage image(512, 512, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::red);
+    int call_count = 0;
+    const auto wash_at = [&](int index) {
+        cache.wash(rectangle_at(index), Pigment, WashKind, PixelRatio, [&] {
+            ++call_count;
+            return image;
+        });
+    };
+    const int wash_count = 3 * static_cast<int>(MostNewBytesInADrawing / static_cast<std::size_t>(image.sizeInBytes()));
+
+    for (int index = 0; index < wash_count; ++index) {
+        wash_at(index);
+        EXPECT_LE(cache.byte_count(), 2 * MostNewBytesInADrawing + BytesPerMegabyte);
+    }
+
+    // The first washes were forgotten, the last one is kept.
+    wash_at(wash_count - 1);
+    EXPECT_EQ(call_count, wash_count);
+    wash_at(0);
+    EXPECT_EQ(call_count, wash_count + 1);
 }

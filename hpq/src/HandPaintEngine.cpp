@@ -93,29 +93,18 @@ QPen on_device(QPen pen, const QTransform &transform, const QPointF &brush_origi
 
 }  // namespace
 
-// A shape whose paths are all kept needs no seed: its seed is made only when it is asked for.
-class HandPaintEngine::ShapeSeed {
-public:
-    explicit ShapeSeed(const QPainterPath &shape) : m_shape(shape) {}
-
-    std::uint32_t value() {
-        if (!m_value) {
-            m_value = path_seed(m_shape);
-        }
-        return *m_value;
-    }
-
-private:
-    const QPainterPath &m_shape;
-    std::optional<std::uint32_t> m_value;
-};
-
 HandPaintEngine::HandPaintEngine(QPainter &target, const Theme &theme, PaintCache *cache)
     : QPaintEngine(QPaintEngine::AllFeatures), m_target(target), m_theme(theme), m_cache(cache) {}
 
 bool HandPaintEngine::begin(QPaintDevice *) { return true; }
 
-bool HandPaintEngine::end() { return true; }
+bool HandPaintEngine::end() {
+    // The drawing is over: the cache may forget what is no longer drawn.
+    if (m_cache != nullptr) {
+        m_cache->end_drawing();
+    }
+    return true;
+}
 
 void HandPaintEngine::updateState(const QPaintEngineState &new_state) {
     const DirtyFlags flags = new_state.state();
@@ -236,7 +225,7 @@ void HandPaintEngine::draw_shape(const QPainterPath &logical_shape, ShapeKind ki
                                        : content_origin(*painter(), m_transform);
     const QPainterPath shape = m_transform.map(logical_shape).translated(-m_origin);
     const RoughOptions &options = m_theme.rough_options;
-    ShapeSeed shape_seed(shape);
+    const std::uint32_t shape_seed = path_seed(shape);
     if (kind != ShapeKind::Open && filled) {
         fill_shape(shape, kind, options, shape_seed);
     }
@@ -247,10 +236,9 @@ void HandPaintEngine::draw_shape(const QPainterPath &logical_shape, ShapeKind ki
         const std::vector<QPainterPath> outlines = kept_paths(
             is_frame ? PaintCache::PathKind::FrameOutline : PaintCache::PathKind::Outline, shape, tool, [&] {
                 std::vector<QPainterPath> made;
-                std::uint32_t stroke_seed = shape_seed.value();
-                const std::vector<QPainterPath> strokes =
-                    is_frame ? rough_frame_outline(shape, options, shape_seed.value())
-                             : rough_outline(shape, options, shape_seed.value());
+                std::uint32_t stroke_seed = shape_seed;
+                const std::vector<QPainterPath> strokes = is_frame ? rough_frame_outline(shape, options, shape_seed)
+                                                                   : rough_outline(shape, options, shape_seed);
                 for (const QPainterPath &outline : strokes) {
                     // Each stroke of the outline gets its own seed: with chalk, its own pressure and gaps.
                     made.push_back(marked(outline, tool, ++stroke_seed));
@@ -264,12 +252,12 @@ void HandPaintEngine::draw_shape(const QPainterPath &logical_shape, ShapeKind ki
 }
 
 void HandPaintEngine::fill_shape(const QPainterPath &shape, ShapeKind kind, const RoughOptions &options,
-                                 ShapeSeed &shape_seed) {
+                                 std::uint32_t shape_seed) {
     const bool is_watercolor = m_theme.medium == Medium::Watercolor;
     // One area, in a list of one path.
     const QPainterPath area = kept_paths(PaintCache::PathKind::FillArea, shape, StrokeTool(), [&] {
-        const std::uint32_t seed = shape_seed.value();
-        return std::vector<QPainterPath>{rough_fill_area(shape, options, is_watercolor ? seed ^ WashSeedMask : seed)};
+        const std::uint32_t seed = is_watercolor ? shape_seed ^ WashSeedMask : shape_seed;
+        return std::vector<QPainterPath>{rough_fill_area(shape, options, seed)};
     }).front();
     const QBrush brush = on_device(m_brush, m_transform, painter()->brushOrigin());
     if (is_hatched(brush)) {
@@ -278,9 +266,9 @@ void HandPaintEngine::fill_shape(const QPainterPath &shape, ShapeKind kind, cons
         // What the tool marks along the hachures, in a list of one path; none when the shape
         // cannot be hatched.
         const std::vector<QPainterPath> hachures = kept_paths(PaintCache::PathKind::Hachure, shape, tool, [&] {
-            const QPainterPath hachure = rough_hachure(shape, options, shape_seed.value());
+            const QPainterPath hachure = rough_hachure(shape, options, shape_seed);
             return hachure.isEmpty() ? std::vector<QPainterPath>()
-                                     : std::vector<QPainterPath>{marked(hachure, tool, shape_seed.value())};
+                                     : std::vector<QPainterPath>{marked(hachure, tool, shape_seed)};
         });
         if (!hachures.empty()) {
             // The paper shows between the hachures, and hides what was drawn under the shape.

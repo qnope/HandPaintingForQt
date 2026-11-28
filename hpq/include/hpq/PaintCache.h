@@ -19,7 +19,9 @@ namespace hpq {
 // made again, which is most of the work of a repaint.
 // What is kept depends only on the shape and on how it is drawn, not on where: a cache serves
 // one theme, and the shapes of a view that scrolls find their paths.
-// It forgets what was not drawn for a while, so that it stays small.
+// It forgets nothing while a drawing goes on, and nothing that every drawing uses: a drawing
+// finds what the one before it used, however much that takes. It forgets what is no longer
+// drawn, at the end of a drawing (see end_drawing), so that it stays small.
 class HPQ_EXPORT PaintCache {
 public:
     // What the kept paths draw of a shape.
@@ -82,6 +84,11 @@ public:
     // shapes that are drawn are shapes that it keeps.
     std::size_t made_count() const { return m_made_count; }
 
+    // Tells that a drawing is over: the engine of a HandPaintDevice does it when its painter
+    // ends. Once enough new paths, pieces or washes were kept since the last time, those that
+    // no drawing has used since then are forgotten.
+    void end_drawing();
+
     // Forgets everything.
     void clear();
 
@@ -105,14 +112,15 @@ private:
     static std::size_t byte_count_of(const Key &key);
     static std::size_t byte_count_of(const std::vector<QPainterPath> &paths);
 
-    // Two generations of kept values: when the recent one is full it becomes the older one,
-    // and what was only in the older one is forgotten. A value found in the older one moves
-    // to the recent one: what is drawn at every repaint is never forgotten.
+    // Two generations of kept values. A value found in the older one moves to the recent one.
+    // The recent generation ends at the end of a drawing, once enough new values were kept in
+    // it: it becomes the older one, and what was only in the older one is forgotten.
+    // What the drawings use again and again is never new, so it never ends a generation and is
+    // never forgotten, however much it takes. What is no longer drawn goes after two
+    // generations: the cache holds at most two generations of it.
     template <typename Value>
     class Generations {
     public:
-        explicit Generations(std::size_t max_byte_count) : m_max_byte_count(max_byte_count) {}
-
         const Value *find(const Key &key) {
             const auto recent = m_recent.find(key);
             if (recent != m_recent.end()) {
@@ -125,16 +133,27 @@ private:
             Entry entry = std::move(older->second);
             m_older_byte_count -= entry.byte_count;
             m_older.erase(older);
-            make_room_for(entry.byte_count);
             m_recent_byte_count += entry.byte_count;
             return &m_recent.emplace(key, std::move(entry)).first->second.value;
         }
 
         void keep(const Key &key, const Value &value, std::size_t value_byte_count) {
             const std::size_t byte_count = byte_count_of(key) + value_byte_count;
-            make_room_for(byte_count);
+            // A drawing that makes this much, or never ends, forgets as it goes.
+            if (m_new_byte_count > 0 && m_new_byte_count + byte_count > MostNewBytesInADrawing) {
+                end_generation();
+            }
             m_recent_byte_count += byte_count;
+            m_new_byte_count += byte_count;
             m_recent.insert_or_assign(key, Entry{value, byte_count});
+        }
+
+        // Ends the recent generation when more than `max_new_byte_count` bytes of new values
+        // were kept in it.
+        void end_drawing(std::size_t max_new_byte_count) {
+            if (m_new_byte_count > max_new_byte_count) {
+                end_generation();
+            }
         }
 
         std::size_t byte_count() const { return m_recent_byte_count + m_older_byte_count; }
@@ -142,6 +161,7 @@ private:
         void clear() {
             m_recent.clear();
             m_older.clear();
+            m_new_byte_count = 0;
             m_recent_byte_count = 0;
             m_older_byte_count = 0;
         }
@@ -153,18 +173,21 @@ private:
         };
         using Entries = std::unordered_map<Key, Entry, KeyHash, KeyEqual>;
 
-        // Ends the recent generation when `byte_count` more bytes would make it too large.
-        void make_room_for(std::size_t byte_count) {
-            if (m_recent.empty() || m_recent_byte_count + byte_count <= m_max_byte_count) {
-                return;
-            }
+        // A generation never keeps more bytes of new values than this, even within one
+        // drawing: ten times what the first drawing of a window that fills a 5K screen makes.
+        static constexpr std::size_t MostNewBytesInADrawing = 256 * 1024 * 1024;
+
+        void end_generation() {
             m_older = std::move(m_recent);
             m_older_byte_count = m_recent_byte_count;
             m_recent = Entries();
             m_recent_byte_count = 0;
+            m_new_byte_count = 0;
         }
 
-        std::size_t m_max_byte_count;
+        // How many bytes of new values the recent generation has kept: those moved from the
+        // older one do not count.
+        std::size_t m_new_byte_count = 0;
         Entries m_recent;
         Entries m_older;
         std::size_t m_recent_byte_count = 0;

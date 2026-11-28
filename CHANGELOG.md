@@ -7,6 +7,31 @@ All notable changes to Hand Painting for Qt are written here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `PaintCache::end_drawing()` tells a cache that a drawing is over, which is when it forgets
+  what is no longer drawn. A `HandPaintDevice` calls it when its painter ends: an application
+  has nothing to do.
+- `HpqRepaintBench` prints how many bytes the cache of the theme holds after the repaints.
+
+### Changed
+
+- The cache of a theme keeps all that the drawings keep using, however much it takes, and
+  forgets only what is no longer drawn, at the end of a drawing: once it has kept 1 MB of new
+  paths, 4 MB of new pieces or 4 MB of new washes, what no drawing used since the last time
+  goes. Before, it held at most twice 4 MB of paths, 16 MB of pieces and 16 MB of washes,
+  whatever the window drew: too much for a small window, too little for a large one. After it
+  was resized many times, the example window keeps 6 to 17 MB instead of 21 to 60 MB. The
+  drawing is the same.
+
+### Fixed
+
+- A window that fills a 4K or 5K screen at a device pixel ratio of 2 no longer makes a part of
+  its shapes again at every repaint, because what one repaint draws did not fit in the cache.
+  A repaint of the whole window is 10 % faster at 3840 x 2160 pixels with the Velleda and
+  Highlighter themes, and 22 % (Velleda, Highlighter) to 42 % (Watercolor) faster at
+  5120 x 2800 pixels.
+
 ## [0.2.0] - 2026-11-26
 
 The API is simpler, and not compatible with 0.1: a theme is a struct, the geometry is four
