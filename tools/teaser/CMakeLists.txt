@@ -1,6 +1,6 @@
 # Renders the teaser video of the README (docs/teaser), with the window of the integration
 # example (Examples/Integration). It needs ffmpeg at run time, not to build.
-hpq_add_executable(HpqTeaserVideo TeaserVideo.cpp
+qt_add_executable(HpqTeaserVideo TeaserVideo.cpp
   ${PROJECT_SOURCE_DIR}/Examples/Integration/GalleryWindow.cpp
   ${PROJECT_SOURCE_DIR}/Examples/Integration/GalleryWindow.h
   ${PROJECT_SOURCE_DIR}/tools/logo/LogoDrawing.h)

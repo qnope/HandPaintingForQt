@@ -1,5 +1,5 @@
 # The sources of the tests and their helpers, in alphabetical order.
-hpq_add_executable(HpqTests
+qt_add_executable(HpqTests
   ApplyThemeTest.cpp
   ArrowTest.cpp
   BlueprintThemeTest.cpp
@@ -67,6 +67,6 @@ target_link_libraries(HpqTests PRIVATE hpq::hpq GTest::gtest)
 add_test(NAME HpqTests COMMAND HpqTests)
 
 # A theme made before the QApplication: its own executable, since HpqTests runs in a QApplication.
-hpq_add_executable(HpqThemeBeforeApplicationTests ThemeBeforeApplicationTest.cpp)
+qt_add_executable(HpqThemeBeforeApplicationTests ThemeBeforeApplicationTest.cpp)
 target_link_libraries(HpqThemeBeforeApplicationTests PRIVATE hpq::hpq GTest::gtest)
 add_test(NAME HpqThemeBeforeApplicationTests COMMAND HpqThemeBeforeApplicationTests)

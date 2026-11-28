@@ -1,4 +1,4 @@
-hpq_add_executable(HandPaintingExampleTests
+qt_add_executable(HandPaintingExampleTests
   HpqTest.cpp
   ItemEditorInputPanelTest.cpp
   MainWindowTest.cpp

@@ -15,14 +15,14 @@ add_library(HandPaintingExampleLib STATIC
   src/TreeModelFactory.h
   ui/MainWindow.ui)
 set_target_properties(HandPaintingExampleLib PROPERTIES
-  AUTOMOC ON
   AUTOUIC ON
   AUTOUIC_SEARCH_PATHS ${CMAKE_CURRENT_SOURCE_DIR}/ui)
 target_link_libraries(HandPaintingExampleLib PUBLIC Qt6::Widgets hpq::hpq)
 target_include_directories(HandPaintingExampleLib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
-hpq_set_warnings(HandPaintingExampleLib)
 
-hpq_add_executable(HandPaintingExample src/Main.cpp)
+# qt_add_executable also finalizes the target for Qt for WebAssembly (JavaScript entry point,
+# qtloader.js).
+qt_add_executable(HandPaintingExample src/Main.cpp)
 target_link_libraries(HandPaintingExample PRIVATE HandPaintingExampleLib)
 
 if(HPQ_BUILD_TESTS)

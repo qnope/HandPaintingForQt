@@ -1,6 +1,6 @@
 # Draws the logo of the README (docs/logo), with hpq. LogoDrawing.h is the drawing itself:
 # tools/teaser draws it too.
-hpq_add_executable(HpqLogo
+qt_add_executable(HpqLogo
   Logo.cpp
   LogoDrawing.h)
 target_link_libraries(HpqLogo PRIVATE Qt6::Widgets hpq::hpq)

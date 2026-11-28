@@ -54,11 +54,11 @@ WebAssembly : `-DHPQ_BUILD_TESTS=OFF` (pas de GoogleTest), page dans `Examples/w
 ## Consideration for CMake
 
 1. Using vcpkg: directory is at `../vcpkg`
-2. Never use global variable => use targets
-3. `hpq` est une bibliothèque dynamique (`SHARED`), statique seulement en WebAssembly (Qt for WebAssembly est statique). Sous Windows, `hpq.dll` et les exécutables sont construits dans `build/bin` (`hpq_set_runtime_directory`)
-4. Les avertissements (`-Wall -Wextra`, `/W4`) sont `PRIVATE` à chaque cible du projet (`hpq_set_warnings`) : une application qui lie hpq garde les siens
+2. Never use global variable => use targets. Trois réglages seulement valent pour toutes les cibles du projet, posés une fois dans le `CMakeLists.txt` racine : `CMAKE_AUTOMOC`, les avertissements (`add_compile_options`) et, sous Windows, `CMAKE_RUNTIME_OUTPUT_DIRECTORY`. Pas de fonction ni de macro CMake propre au projet quand une commande de CMake ou de Qt suffit
+3. `hpq` est une bibliothèque dynamique (`SHARED`), statique seulement en WebAssembly (Qt for WebAssembly est statique). Sous Windows, `hpq.dll` et les exécutables sont construits dans `build/bin` (`CMAKE_RUNTIME_OUTPUT_DIRECTORY`, quand hpq est le projet principal)
+4. Les avertissements (`-Wall -Wextra`, `/W4`) sont ceux des cibles du projet seulement (`add_compile_options` dans le `CMakeLists.txt` racine, qui ne sort pas du répertoire du projet) : une application qui lie hpq garde les siens
 5. Le projet doit rester utilisable comme sous-projet (`FetchContent`, `add_subdirectory`) : en sous-projet, `HPQ_BUILD_TESTS` et `HPQ_BUILD_EXAMPLES` valent `OFF`. Les règles `install()` et l'export `hpq::hpq` (`HPQ_INSTALL`) sont dans `hpq/CMakeLists.txt`
-6. Les sources d'une cible sont listées dans son `CMakeLists.txt`, une par ligne et par ordre alphabétique (`hpq/CMakeLists.txt` : en-têtes publics puis sources). Un exécutable du projet se crée avec `hpq_add_executable(nom sources…)`, qui lui donne moc, les avertissements et le répertoire de sortie
+6. Les sources d'une cible sont listées dans son `CMakeLists.txt`, une par ligne et par ordre alphabétique (`hpq/CMakeLists.txt` : en-têtes publics puis sources). Un exécutable du projet se crée avec `qt_add_executable(nom sources…)`
 
 ## Consideration for code
 
