@@ -3,7 +3,7 @@
 qt_add_executable(HpqLogo
   Logo.cpp
   LogoDrawing.h)
-target_link_libraries(HpqLogo PRIVATE Qt6::Widgets hpq::hpq)
+target_link_libraries(HpqLogo PRIVATE Qt6::Widgets hpq::hpq hpq_warnings)
 
 if(HPQ_BUILD_TESTS)
   # Draws the images in the build directory.

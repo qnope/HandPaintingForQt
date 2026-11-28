@@ -63,10 +63,10 @@ qt_add_executable(HpqTests
   WatercolorMediumTest.cpp
   WatercolorThemeTest.cpp
   WindowThemingTest.cpp)
-target_link_libraries(HpqTests PRIVATE hpq::hpq GTest::gtest)
+target_link_libraries(HpqTests PRIVATE hpq::hpq GTest::gtest hpq_warnings)
 add_test(NAME HpqTests COMMAND HpqTests)
 
 # A theme made before the QApplication: its own executable, since HpqTests runs in a QApplication.
 qt_add_executable(HpqThemeBeforeApplicationTests ThemeBeforeApplicationTest.cpp)
-target_link_libraries(HpqThemeBeforeApplicationTests PRIVATE hpq::hpq GTest::gtest)
+target_link_libraries(HpqThemeBeforeApplicationTests PRIVATE hpq::hpq GTest::gtest hpq_warnings)
 add_test(NAME HpqThemeBeforeApplicationTests COMMAND HpqThemeBeforeApplicationTests)
