@@ -1,6 +1,8 @@
 # The sources of the tests and their helpers, in alphabetical order.
 qt_add_executable(HpqTests
   ApplyThemeTest.cpp
+  ArrowCalls.cpp
+  ArrowCalls.h
   ArrowTest.cpp
   BlueprintThemeTest.cpp
   ButtonPanelTest.cpp
@@ -60,6 +62,7 @@ qt_add_executable(HpqTests
   TestMain.cpp
   VelledaThemeTest.cpp
   VersionTest.cpp
+  ViewArrowTest.cpp
   WatercolorMediumTest.cpp
   WatercolorThemeTest.cpp
   WindowThemingTest.cpp)

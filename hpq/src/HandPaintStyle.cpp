@@ -5,11 +5,13 @@
 #include <QAbstractSpinBox>
 #include <QFontMetrics>
 #include <QLabel>
+#include <QLineF>
+#include <QList>
 #include <QPainter>
-#include <QPolygonF>
 #include <QStyleFactory>
 #include <QStyleOption>
 #include <QStyleOptionComboBox>
+#include <QStyleOptionHeader>
 #include <QStyleOptionMenuItem>
 #include <QStyleOptionSlider>
 #include <QStyleOptionSpinBox>
@@ -77,32 +79,65 @@ void draw_button_panel(const QStyleOption &option, QPainter &painter) {
     draw_flat_rectangle(painter, option.rect, option.palette.color(QPalette::Dark), option.palette.color(fill_role));
 }
 
-// The triangle of an arrow, centered in the rectangle, whose tip points to the given side.
-QPolygonF arrow_triangle(QStyle::PrimitiveElement arrow, const QRectF &rect) {
-    const qreal half_size = std::min(rect.width(), rect.height()) / 4;
-    const QPointF center = rect.center();
-    const qreal left = center.x() - half_size;
-    const qreal right = center.x() + half_size;
-    const qreal top = center.y() - half_size;
-    const qreal bottom = center.y() + half_size;
+// Width, in pixels, of the two lines of an arrow.
+constexpr qreal ArrowLineWidth = 1.25;
+
+// The side an arrow points to, as a vector of length 1.
+QPointF arrow_direction(QStyle::PrimitiveElement arrow) {
     switch (arrow) {
     case QStyle::PE_IndicatorArrowUp:
-        return QPolygonF({{center.x(), top}, {right, bottom}, {left, bottom}});
+        return {0.0, -1.0};
     case QStyle::PE_IndicatorArrowDown:
-        return QPolygonF({{center.x(), bottom}, {left, top}, {right, top}});
+        return {0.0, 1.0};
     case QStyle::PE_IndicatorArrowLeft:
-        return QPolygonF({{left, center.y()}, {right, top}, {right, bottom}});
+        return {-1.0, 0.0};
     default:
-        return QPolygonF({{right, center.y()}, {left, bottom}, {left, top}});
+        return {1.0, 0.0};
     }
 }
 
-// One filled triangle in the ButtonText color, no pixmap.
-void draw_arrow(QStyle::PrimitiveElement arrow, const QStyleOption &option, QPainter &painter) {
+// The two lines of an arrow, an open V centered in the rectangle, half as long as it is wide.
+// Each line goes from one end of the V to its tip, which points to the given side.
+QList<QLineF> arrow_lines(QStyle::PrimitiveElement arrow, const QRectF &rect) {
+    const qreal half_width = std::min(rect.width(), rect.height()) / 4;
+    const QPointF direction = arrow_direction(arrow);
+    const QPointF tip = rect.center() + direction * (half_width / 2);
+    const QPointF back = rect.center() - direction * (half_width / 2);
+    const QPointF aside = QPointF(-direction.y(), direction.x()) * half_width;
+    return {QLineF(back - aside, tip), QLineF(back + aside, tip)};
+}
+
+// An arrow as a hand draws it: two lines in the color of `role` that meet at its tip, an open
+// V. No fill and no pixmap. Both lines end at the tip: a brush, which lands heavily and lifts
+// to a point, draws the two sides of the arrow alike.
+void draw_arrow(QStyle::PrimitiveElement arrow, const QStyleOption &option, QPalette::ColorRole role,
+                QPainter &painter) {
     const SavedPainter saved(painter);
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(option.palette.color(QPalette::ButtonText));
-    painter.drawPolygon(arrow_triangle(arrow, option.rect));
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(option.palette.color(role), ArrowLineWidth, Qt::SolidLine, Qt::RoundCap));
+    painter.drawLines(arrow_lines(arrow, option.rect));
+}
+
+// The arrow of a branch of a tree that has children, which Fusion draws from a cached pixmap:
+// it points down when the branch is open, and to the side of the text otherwise.
+void draw_branch_indicator(const QStyleOption &option, QPainter &painter) {
+    if (!(option.state & QStyle::State_Children)) {
+        return;
+    }
+    const QStyle::PrimitiveElement closed_arrow =
+        option.direction == Qt::RightToLeft ? QStyle::PE_IndicatorArrowLeft : QStyle::PE_IndicatorArrowRight;
+    draw_arrow(option.state & QStyle::State_Open ? QStyle::PE_IndicatorArrowDown : closed_arrow, option,
+               QPalette::Text, painter);
+}
+
+// The arrow of the sorted section of a header, which Fusion draws from a cached pixmap.
+void draw_header_arrow(const QStyleOptionHeader &option, QPainter &painter) {
+    if (option.sortIndicator == QStyleOptionHeader::None) {
+        return;
+    }
+    const bool is_up = option.sortIndicator == QStyleOptionHeader::SortUp;
+    draw_arrow(is_up ? QStyle::PE_IndicatorArrowUp : QStyle::PE_IndicatorArrowDown, option, QPalette::ButtonText,
+               painter);
 }
 
 // One rectangle outline inside the option rectangle, in the palette Dark color, without fill.
@@ -349,7 +384,17 @@ void HandPaintStyle::drawPrimitive(PrimitiveElement element, const QStyleOption 
     case PE_IndicatorArrowDown:
     case PE_IndicatorArrowLeft:
     case PE_IndicatorArrowRight:
-        draw_arrow(element, *option, *painter);
+        draw_arrow(element, *option, QPalette::ButtonText, *painter);
+        return;
+    case PE_IndicatorBranch:
+        draw_branch_indicator(*option, *painter);
+        return;
+    case PE_IndicatorHeaderArrow:
+        if (const auto *header = qstyleoption_cast<const QStyleOptionHeader *>(option)) {
+            draw_header_arrow(*header, *painter);
+            return;
+        }
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
         return;
     case PE_FrameGroupBox:
         draw_group_box_frame(*option, *painter);

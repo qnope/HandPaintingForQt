@@ -24,6 +24,9 @@ constexpr double MinWobbleSpacing = 30.0;
 // The wobble offsets are at least this many amplitudes apart, so that the stroke
 // turns gently and never folds back on itself, whatever the amplitude.
 constexpr double WobbleSpacingPerAmplitude = 12.0;
+// A hand is steady along a short line: the stroke of a straight line wobbles by at most this
+// part of its length.
+constexpr double WobblePerLineLength = 0.1;
 // Curves are flattened as if zoomed by this factor, so that they look smooth when drawn.
 constexpr double FlatteningZoom = 4.0;
 // A shape narrower than this many hachure gaps is too small to hatch: it would get
@@ -57,6 +60,15 @@ double polygon_length(const QPolygonF &polygon)
     for (int i = 1; i < polygon.size(); ++i)
         length += QLineF(polygon[i - 1], polygon[i]).length();
     return length;
+}
+
+// How far the stroke of an outline wobbles along `polygon`: by `amplitude`, and by less along
+// a straight line too short for it. The two lines of an arrow meet at its tip, and a short line
+// drawn twice does not look like two lines.
+double outline_amplitude(const QPolygonF &polygon, double amplitude)
+{
+    const bool is_line = polygon.size() == 2 && !polygon.isClosed();
+    return is_line ? std::min(amplitude, WobblePerLineLength * polygon_length(polygon)) : amplitude;
 }
 
 // The polygon drawn by hand: every point is moved by a smooth wobble, and long
@@ -344,7 +356,7 @@ std::vector<QPainterPath> rough_outline(const QPainterPath &shape, const RoughOp
         QPainterPath stroke;
         for (const QPolygonF &polygon : polygons) {
             if (!polygon.isEmpty())
-                stroke.addPath(rough_stroke(polygon, amplitude, generator));
+                stroke.addPath(rough_stroke(polygon, outline_amplitude(polygon, amplitude), generator));
         }
         strokes.push_back(stroke);
     }

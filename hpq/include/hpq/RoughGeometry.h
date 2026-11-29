@@ -19,7 +19,9 @@ namespace hpq {
 // A shape is given in the coordinates of the content of the widget being painted, not of the
 // device: when a view scrolls, its shapes keep their paths.
 
-// The strokes that draw the outline of `shape`, RoughOptions::stroke_count of them.
+// The strokes that draw the outline of `shape`, RoughOptions::stroke_count of them. A hand is
+// steady along a short line: the strokes of a straight line wobble by at most a tenth of its
+// length.
 HPQ_EXPORT std::vector<QPainterPath> rough_outline(const QPainterPath &shape, const RoughOptions &options,
                                                    std::uint32_t shape_seed);
 

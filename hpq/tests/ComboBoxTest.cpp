@@ -1,3 +1,4 @@
+#include "ArrowCalls.h"
 #include "RecordingPaintDevice.h"
 #include "StyleRendering.h"
 
@@ -7,7 +8,6 @@
 
 #include <QComboBox>
 #include <QPalette>
-#include <QPolygonF>
 
 #include <algorithm>
 #include <vector>
@@ -31,31 +31,16 @@ std::size_t count_dark_outlines(const std::vector<DrawCall> &calls) {
     });
 }
 
-// A down arrow (B4): one filled closed triangle in ButtonText whose lowest corner is the only one.
-bool is_down_triangle(const DrawCall &call) {
-    const QColor button_text = hpq::sketch_theme().palette.color(QPalette::ButtonText);
-    if (!call.is_fill() || call.brush.color() != button_text) {
-        return false;
-    }
-    const QList<QPolygonF> polygons = call.path.toSubpathPolygons();
-    if (polygons.size() != 1 || !polygons.front().isClosed() || polygons.front().size() != 4) {
-        return false;
-    }
-    QPolygonF corners = call.transform.map(polygons.front());
-    corners.removeLast();
-    std::vector<QPointF> sorted(corners.begin(), corners.end());
-    std::sort(sorted.begin(), sorted.end(), [](QPointF first, QPointF second) { return first.y() > second.y(); });
-    return sorted[0].y() > sorted[1].y();
-}
-
-std::size_t count_down_arrows(const std::vector<DrawCall> &calls) {
-    return std::count_if(calls.begin(), calls.end(), is_down_triangle);
+// The down arrows in the ButtonText color: two lines that meet at a tip pointing down.
+int count_down_arrows(const std::vector<DrawCall> &calls) {
+    return hpq::test::count_arrows(calls, hpq::test::Arrow::Direction::Down,
+                                   hpq::sketch_theme().palette.color(QPalette::ButtonText));
 }
 
 void expect_flat_combo_box(const std::vector<DrawCall> &calls) {
     EXPECT_FALSE(hpq::test::has_image(calls));
     EXPECT_EQ(count_dark_outlines(calls), 1u);
-    EXPECT_EQ(count_down_arrows(calls), 1u);
+    EXPECT_EQ(count_down_arrows(calls), 1);
 }
 
 }  // namespace

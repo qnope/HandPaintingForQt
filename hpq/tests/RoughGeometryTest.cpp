@@ -108,6 +108,61 @@ TEST(RoughGeometry, LineOutlineHasStrokeCountStrokesNearTheSegment)
     }
 }
 
+// A hand is steady along a short line: the two lines of an arrow meet at its tip.
+TEST(RoughGeometry, ShortLineWobblesByAtMostATenthOfItsLength)
+{
+    const QPointF start(3, 4);
+    const QPointF end(11, 10);
+    const double tenth_of_length = 1.0;
+    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+        const std::vector<QPainterPath> strokes = hpq::rough_outline(line_path(start, end), rough_options(1.0), seed);
+
+        ASSERT_EQ(2u, strokes.size());
+        for (const QPainterPath &stroke : strokes) {
+            ASSERT_GE(stroke.elementCount(), 2);
+            EXPECT_LE(distance(first_point(stroke), start), tenth_of_length + RoundingTolerance);
+            EXPECT_LE(distance(last_point(stroke), end), tenth_of_length + RoundingTolerance);
+            for (int i = 0; i < stroke.elementCount(); ++i)
+                EXPECT_LE(distance_to_segment(element_point(stroke, i), start, end), tenth_of_length + RoundingTolerance);
+        }
+    }
+}
+
+// The farthest that a stroke of the outline of `line`, drawn with 20 seeds, goes from it.
+double farthest_wobble(const QPainterPath &line, QPointF start, QPointF end)
+{
+    double farthest = 0.0;
+    for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+        for (const QPainterPath &stroke : hpq::rough_outline(line, rough_options(1.0), seed)) {
+            for (int i = 0; i < stroke.elementCount(); ++i)
+                farthest = std::max(farthest, distance_to_segment(element_point(stroke, i), start, end));
+        }
+    }
+    return farthest;
+}
+
+// A line ten times longer than max_offset is long enough to wobble as far as any line.
+TEST(RoughGeometry, LineTenTimesLongerThanMaxOffsetKeepsItsWobble)
+{
+    const double max_offset = 5.0;
+    const QPointF start(0, 0);
+    const QPointF end(50, 0);
+
+    EXPECT_GT(farthest_wobble(line_path(start, end), start, end), 0.8 * max_offset);
+}
+
+// Only a straight line is steadier: a short line that turns, as a check mark, keeps its wobble.
+TEST(RoughGeometry, ShortLineThatTurnsKeepsItsWobble)
+{
+    const double max_offset = 5.0;
+    const QPointF start(0, 0);
+    const QPointF end(8, 0);
+    QPainterPath there_and_back = line_path(start, end);
+    there_and_back.lineTo(QPointF(4, 0));
+
+    EXPECT_GT(farthest_wobble(there_and_back, start, end), 0.5 * max_offset);
+}
+
 TEST(RoughGeometry, DifferentSeedsGiveDifferentLineOutlines)
 {
     const QPainterPath first = rough_line_outline(1.0, 1).at(0);
