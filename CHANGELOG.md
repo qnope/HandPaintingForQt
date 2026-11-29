@@ -13,6 +13,9 @@ All notable changes to Hand Painting for Qt are written here. The format follows
   what is no longer drawn. A `HandPaintDevice` calls it when its painter ends: an application
   has nothing to do.
 - `HpqRepaintBench` prints how many bytes the cache of the theme holds after the repaints.
+- The themes of the example application end with a "No theme" entry: Qt draws the window, its
+  menus and its dialogs, to compare with a theme. The settings of a theme (hachures,
+  antialiasing) are disabled meanwhile.
 
 ### Changed
 

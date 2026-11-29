@@ -102,6 +102,23 @@ TEST(Startup, ThemedMainWindowGrabbedPaintsWithoutWarning)
     EXPECT_EQ(std::vector<std::string>{}, collector.warnings());
 }
 
+TEST(Startup, MainWindowWithNoThemeGrabbedPaintsWithoutWarning)
+{
+    WarningCollector collector;
+    {
+        hpq::example::MainWindow window;
+        auto *combo = window.findChild<QComboBox *>("comboBox");
+        combo->setCurrentIndex(combo->findText("No theme"));
+        ASSERT_EQ(qobject_cast<hpq::HandPaintStyle *>(combo->style()), nullptr);
+        const QSize window_size(800, 600);
+        window.resize(window_size);
+        const QPixmap grab = window.grab();
+        EXPECT_FALSE(grab.isNull());
+        EXPECT_EQ(grab.size() / grab.devicePixelRatio(), window_size);
+    }
+    EXPECT_EQ(std::vector<std::string>{}, collector.warnings());
+}
+
 TEST(Startup, OffscreenPlatformMessagesAreNotUnexpectedWarnings)
 {
     const QMessageLogContext font_context(nullptr, 0, nullptr, "qt.qpa.fonts");
