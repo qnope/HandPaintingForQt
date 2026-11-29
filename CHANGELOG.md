@@ -23,6 +23,15 @@ All notable changes to Hand Painting for Qt are written here. The format follows
   whatever the window drew: too much for a small window, too little for a large one. After it
   was resized many times, the example window keeps 6 to 17 MB instead of 21 to 60 MB. The
   drawing is the same.
+- An arrow is two lines that meet at its tip, an open V, instead of a filled triangle: in a
+  combo box, a spin box, a scroll bar, a tool button and the entry of a submenu. The arrows of
+  the branches of a tree and of the sorted section of a header are drawn the same way, by the
+  hand of the theme: Fusion drew them from pixmaps, as small triangles that no theme made
+  rough.
+- A hand is steady along a short line: the strokes of a straight line wobble by at most a
+  tenth of its length. A line shorter than 10 times the wobble of its theme (20 pixels with
+  the default `RoughOptions`) stays closer to where it is asked, so that the two lines of an
+  arrow meet at its tip. The other shapes are drawn as before.
 
 ### Fixed
 
