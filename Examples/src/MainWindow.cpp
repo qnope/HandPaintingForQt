@@ -40,8 +40,11 @@ constexpr int WatercolorIndex = 5;
 constexpr int BlueprintIndex = 6;
 constexpr int InvisibleInkIndex = 7;
 constexpr int HighlighterIndex = 8;
+// The entry that leaves the window as Qt draws it.
+constexpr int NoThemeIndex = 9;
 
-// The theme of an entry of the combo box, or nothing when `index` is not one of its entries.
+// The theme of an entry of the combo box: nothing for the "No theme" entry, and when `index`
+// is not one of its entries.
 std::optional<hpq::Theme> theme_for(int index, hpq::FillStyle fill_style)
 {
     switch (index) {
@@ -63,6 +66,7 @@ std::optional<hpq::Theme> theme_for(int index, hpq::FillStyle fill_style)
         return hpq::invisible_ink_theme(fill_style);
     case HighlighterIndex:
         return hpq::highlighter_theme(fill_style);
+    case NoThemeIndex:
     default:
         return std::nullopt;
     }
@@ -124,6 +128,19 @@ QGraphicsScene *create_shapes_scene(QObject *parent)
     text->setPos(370, 270);
     return scene;
 }
+
+// Takes the theme away from the windows that a hpq::WindowTheming themed: the menus, the
+// dialogs, the tooltips and the lists of the combo boxes of the application, which are not
+// main windows (Qt::Window). They are windows of their own: hpq::remove_theme on the main
+// window does not reach them. It does nothing on a window that was never themed.
+void remove_theme_of_secondary_windows()
+{
+    for (QWidget *widget : QApplication::topLevelWidgets()) {
+        if (widget->windowType() != Qt::Window) {
+            hpq::remove_theme(*widget);
+        }
+    }
+}
 } // namespace
 
 MainWindow::MainWindow(QWidget *parent)
@@ -137,6 +154,7 @@ MainWindow::MainWindow(QWidget *parent)
     m_ui->comboBox->addItem("Blueprint");
     m_ui->comboBox->addItem("Invisible ink");
     m_ui->comboBox->addItem("Highlighter");
+    m_ui->comboBox->addItem("No theme");
 
     auto table_model = create_table_model();
     table_model->setParent(this);
@@ -169,8 +187,16 @@ void MainWindow::update_theme()
     const hpq::FillStyle fill_style =
         m_ui->checkBox->isChecked() ? hpq::FillStyle::Hachure : hpq::FillStyle::Solid;
     const std::optional<hpq::Theme> listed_theme = theme_for(m_ui->comboBox->currentIndex(), fill_style);
+    // The fill and the smoothing are those of a theme: without one, they choose nothing.
+    m_ui->checkBox->setEnabled(listed_theme.has_value());
+    m_ui->antialiasingLabel->setEnabled(listed_theme.has_value());
+    m_ui->antialiasingComboBox->setEnabled(listed_theme.has_value());
     if (!listed_theme) {
         m_window_theming.reset();
+        // The secondary windows first. The list of a combo box gets back the font it had
+        // before its theme: the font of the theme, which its combo box had given it. It takes
+        // the font of its combo box again when the window gives back its own.
+        remove_theme_of_secondary_windows();
         hpq::remove_theme(*this);
         return;
     }

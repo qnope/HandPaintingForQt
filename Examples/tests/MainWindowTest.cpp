@@ -1,6 +1,8 @@
 #include "MainWindow.h"
 
+#include <QAbstractItemView>
 #include <QAction>
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QGraphicsItem>
@@ -17,6 +19,7 @@
 #include <QTreeView>
 #include <gtest/gtest.h>
 #include <hpq/HandPaintEffect.h>
+#include <hpq/HandPaintStyle.h>
 #include <hpq/Themes.h>
 
 namespace {
@@ -78,12 +81,12 @@ TEST(MainWindow, LabelBuddyIsTheComboBox)
     EXPECT_EQ(label->buddy(), find<QComboBox>(w, "comboBox"));
 }
 
-TEST(MainWindow, ComboBoxHoldsTheThemes)
+TEST(MainWindow, ComboBoxHoldsTheThemesThenNoTheme)
 {
     hpq::example::MainWindow w;
     auto *combo = find<QComboBox>(w, "comboBox");
     ASSERT_NE(combo, nullptr);
-    ASSERT_EQ(combo->count(), 9);
+    ASSERT_EQ(combo->count(), 10);
     EXPECT_EQ(combo->itemText(0), "Sketch");
     EXPECT_EQ(combo->itemText(1), "China Ink");
     EXPECT_EQ(combo->itemText(2), "Black slate and chalk");
@@ -93,6 +96,7 @@ TEST(MainWindow, ComboBoxHoldsTheThemes)
     EXPECT_EQ(combo->itemText(6), "Blueprint");
     EXPECT_EQ(combo->itemText(7), "Invisible ink");
     EXPECT_EQ(combo->itemText(8), "Highlighter");
+    EXPECT_EQ(combo->itemText(9), "No theme");
 }
 
 TEST(MainWindow, TableViewUsesTheTableModel)
@@ -150,8 +154,25 @@ constexpr int WatercolorIndex = 5;
 constexpr int BlueprintIndex = 6;
 constexpr int InvisibleInkIndex = 7;
 constexpr int HighlighterIndex = 8;
+constexpr int NoThemeIndex = 9;
 // The index of a combo box without a current entry.
 constexpr int NoEntryIndex = -1;
+
+// True when `window` has nothing of a theme: no effect, no palette or font of its own, and a
+// style that is not a HandPaintStyle.
+bool is_drawn_by_qt(const QWidget &window)
+{
+    return window.graphicsEffect() == nullptr && !window.testAttribute(Qt::WA_SetPalette) &&
+           !window.testAttribute(Qt::WA_SetFont) &&
+           qobject_cast<hpq::HandPaintStyle *>(window.style()) == nullptr;
+}
+
+// Shows `menu` as a click on its title in the menu bar does.
+void open_menu(QMenu &menu)
+{
+    menu.popup(QPoint(10, 10));
+    QApplication::processEvents();
+}
 } // namespace
 
 TEST(MainWindow, StartsWithTheSketchThemeApplied)
@@ -187,6 +208,18 @@ TEST(MainWindow, WithoutThemeAboutOpensAPlainMessageBox)
     auto *about = w.findChild<QMessageBox *>();
     ASSERT_NE(about, nullptr);
     EXPECT_EQ(about->graphicsEffect(), nullptr);
+    about->close();
+}
+
+TEST(MainWindow, WithNoThemeAboutOpensAPlainMessageBox)
+{
+    hpq::example::MainWindow w;
+    find<QComboBox>(w, "comboBox")->setCurrentIndex(NoThemeIndex);
+    find<QAction>(w, "actionAbout")->trigger();
+    auto *about = w.findChild<QMessageBox *>();
+    ASSERT_NE(about, nullptr);
+    EXPECT_TRUE(about->isVisible());
+    EXPECT_TRUE(is_drawn_by_qt(*about));
     about->close();
 }
 
@@ -283,6 +316,100 @@ TEST(MainWindow, SelectingNoEntryRemovesTheSketchTheme)
     find<QComboBox>(w, "comboBox")->setCurrentIndex(NoEntryIndex);
     EXPECT_EQ(w.graphicsEffect(), nullptr);
     EXPECT_NE(w.palette(), hpq::sketch_theme().palette);
+}
+
+TEST(MainWindow, SelectingNoThemeLeavesTheWindowAsQtDrawsIt)
+{
+    hpq::example::MainWindow w;
+    find<QComboBox>(w, "comboBox")->setCurrentIndex(NoThemeIndex);
+    EXPECT_TRUE(is_drawn_by_qt(w));
+    EXPECT_EQ(w.palette(), QApplication::palette(&w));
+    EXPECT_EQ(w.font(), QApplication::font(&w));
+    for (const QWidget *descendant : w.findChildren<QWidget *>()) {
+        EXPECT_EQ(qobject_cast<hpq::HandPaintStyle *>(descendant->style()), nullptr)
+            << descendant->metaObject()->className();
+    }
+}
+
+// The hachures and the smoothing are those of a theme.
+TEST(MainWindow, NoThemeDisablesTheSettingsOfATheme)
+{
+    hpq::example::MainWindow w;
+    auto *combo = find<QComboBox>(w, "comboBox");
+    auto *check_box = find<QCheckBox>(w, "checkBox");
+    auto *antialiasing_label = find<QLabel>(w, "antialiasingLabel");
+    auto *antialiasing_combo = find<QComboBox>(w, "antialiasingComboBox");
+    EXPECT_TRUE(check_box->isEnabled());
+    EXPECT_TRUE(antialiasing_label->isEnabled());
+    EXPECT_TRUE(antialiasing_combo->isEnabled());
+
+    combo->setCurrentIndex(NoThemeIndex);
+    EXPECT_FALSE(check_box->isEnabled());
+    EXPECT_FALSE(antialiasing_label->isEnabled());
+    EXPECT_FALSE(antialiasing_combo->isEnabled());
+    EXPECT_TRUE(combo->isEnabled());
+
+    combo->setCurrentIndex(VelledaIndex);
+    EXPECT_TRUE(check_box->isEnabled());
+    EXPECT_TRUE(antialiasing_label->isEnabled());
+    EXPECT_TRUE(antialiasing_combo->isEnabled());
+}
+
+// A menu is a window of its own, themed when it opens: it gives its theme back too.
+TEST(MainWindow, MenuOpenedUnderAThemeIsDrawnByQtWithNoTheme)
+{
+    hpq::example::MainWindow w;
+    auto *help = find<QMenu>(w, "menuHelp");
+    ASSERT_NE(help, nullptr);
+    open_menu(*help);
+    ASSERT_TRUE(has_hand_paint_effect(*help));
+    help->hide();
+
+    find<QComboBox>(w, "comboBox")->setCurrentIndex(NoThemeIndex);
+    open_menu(*help);
+
+    EXPECT_TRUE(is_drawn_by_qt(*help));
+    help->hide();
+}
+
+TEST(MainWindow, MenuTakesTheThemeChosenAfterNoTheme)
+{
+    hpq::example::MainWindow w;
+    auto *combo = find<QComboBox>(w, "comboBox");
+    auto *help = find<QMenu>(w, "menuHelp");
+    ASSERT_NE(help, nullptr);
+    combo->setCurrentIndex(NoThemeIndex);
+    open_menu(*help);
+    ASSERT_TRUE(is_drawn_by_qt(*help));
+    help->hide();
+
+    combo->setCurrentIndex(BlackSlateIndex);
+    open_menu(*help);
+
+    EXPECT_TRUE(has_hand_paint_effect(*help));
+    EXPECT_EQ(help->palette(), hpq::slate_theme().palette);
+    help->hide();
+}
+
+// The list of the themes is open, under a theme, when "No theme" is chosen in it.
+TEST(MainWindow, ListOfTheThemesIsDrawnByQtWithNoTheme)
+{
+    hpq::example::MainWindow w;
+    w.show();
+    auto *combo = find<QComboBox>(w, "comboBox");
+    combo->showPopup();
+    QApplication::processEvents();
+    QWidget *list_window = combo->view()->window();
+    ASSERT_NE(list_window, &w);
+    ASSERT_TRUE(has_hand_paint_effect(*list_window));
+
+    combo->setCurrentIndex(NoThemeIndex);
+    combo->hidePopup();
+    QApplication::processEvents();
+
+    EXPECT_TRUE(is_drawn_by_qt(*list_window));
+    EXPECT_FALSE(combo->view()->testAttribute(Qt::WA_SetPalette));
+    EXPECT_NE(combo->view()->font().family(), hpq::sketch_theme().font.family());
 }
 
 TEST(MainWindow, SelectingChinaInkAppliesTheChinaInkTheme)
@@ -427,7 +554,7 @@ TEST_P(MainWindowOtherTheme, SelectingSketchAgainAppliesTheSketchTheme)
     EXPECT_EQ(w.palette(), hpq::sketch_theme().palette);
 }
 
-INSTANTIATE_TEST_SUITE_P(NoEntryAndEveryOtherTheme, MainWindowOtherTheme,
-                         ::testing::Values(NoEntryIndex, ChinaInkIndex, BlackSlateIndex, SchoolNotebookIndex,
-                                           VelledaIndex, WatercolorIndex, BlueprintIndex,
+INSTANTIATE_TEST_SUITE_P(NoEntryNoThemeAndEveryOtherTheme, MainWindowOtherTheme,
+                         ::testing::Values(NoEntryIndex, NoThemeIndex, ChinaInkIndex, BlackSlateIndex,
+                                           SchoolNotebookIndex, VelledaIndex, WatercolorIndex, BlueprintIndex,
                                            InvisibleInkIndex, HighlighterIndex));

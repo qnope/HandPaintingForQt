@@ -20,8 +20,9 @@ public:
 private:
     // Applies the theme of the entry of comboBox, with hatched fills when checkBox is checked
     // and the smoothing of the entry of antialiasingComboBox, to the window and, with
-    // m_window_theming, to the menus, dialogs and tooltips of the application. Removes the
-    // theme when comboBox has no current entry.
+    // m_window_theming, to the menus, dialogs and tooltips of the application. With the
+    // "No theme" entry, or when comboBox has no current entry, removes the theme: Qt draws the
+    // window, and the settings of a theme (hachures, smoothing) are disabled.
     void update_theme();
 
     // Opens a message box about the library, which takes the theme of the window.

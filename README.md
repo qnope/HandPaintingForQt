@@ -325,7 +325,7 @@ endif()
 - [`Examples`](Examples) is the example application of the repository, built with it, and the
   one that [runs in the browser](https://qnope.github.io/HandPaintingForQt/): a table, a tree, a
   `QGraphicsScene` of shapes, menus and a dialog, and settings to choose the theme, its fill and
-  where it smooths.
+  where it smooths. The "No theme" entry of its themes shows the window as Qt draws it.
 
 ## API overview
 
